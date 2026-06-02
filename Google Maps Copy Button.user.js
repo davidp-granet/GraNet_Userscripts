@@ -53,8 +53,20 @@ GM_addStyle(`
     document.querySelector('[aria-label="Share"]').click();
 
     // Get the short URL
-    const urlTextbox = await document.arrive('input[readonly][type="text"]', {existing: true});
-    const shortURL = urlTextbox.value;
+    let shortURL = '';
+
+    const urlTextbox = await document.arrive('input[readonly][type="text"]', {existing: true, timeout: 500});
+
+    if (urlTextbox) {
+      shortURL = urlTextbox.value;
+    } else {
+      document.querySelectorAll('span').forEach(elem => {
+        let possibleURL = elem.textContent.trim();
+        if (possibleURL.startsWith('https://maps.app.goo.gl/')) {
+          shortURL = possibleURL;
+        }
+      });
+    }
 
     // Close share dialog and remove css to hide it
     document.querySelector('[aria-label="Close"]').click();
@@ -70,8 +82,8 @@ GM_addStyle(`
       getPhoneNumber() + '\t' +
       getWebsite() + '\t' +
       getAddress() + '\t' +
-      getState()// + '\t' +
-      //await getGoogleMapsURL()
+      getState() + '\t' +
+      await getGoogleMapsURL()
     );
   };
 
