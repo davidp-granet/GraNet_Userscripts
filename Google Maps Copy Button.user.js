@@ -9,6 +9,7 @@
 //
 // @grant       GM_setClipboard
 // @grant       GM_addStyle
+// @grant       GM_openInTab
 //
 // @author      Dave P
 // @description Puts a 'Copy CSV' button into google maps
@@ -17,11 +18,12 @@
 // ==/UserScript==
 
 GM_addStyle(`
-  #copyCSV {
+  #injectedButtons > button {
     all: revert;
     font-size: large;
     cursor: pointer;
     margin-top: 5px;
+    margin-right: 5px;
   }
 `);
 
@@ -87,13 +89,32 @@ GM_addStyle(`
     );
   };
 
+  generateJSON = async function () {
+    return JSON.stringify({
+      getCompanyName: getCompanyName(),
+      getEmailAddress: getEmailAddress(),
+      getPhoneNumber: getPhoneNumber(),
+      getWebsite: getWebsite(),
+      getAddress: getAddress(),
+      getState: getState(),
+      getGoogleMapsURL: await getGoogleMapsURL()
+    });
+  };
+
   copyCSV = async function() {
     GM_setClipboard(await generateCSV(), 'text', () => {});
   };
 
-  injectCopyCSVButton = _ => {
-    document.querySelector(companyNameSelector + ':not(:has(+button))')?.insertAdjacentHTML('afterEnd', `
-      <button id="copyCSV" onclick="copyCSV()">Copy CSV</button>
+  openSite = async function() {
+    GM_openInTab(getWebsite() + '#base64=' + btoa(await generateJSON()));
+  }
+
+  injectButtons = _ => {
+    document.querySelector(companyNameSelector + ':not(:has(+#injectedButtons))')?.insertAdjacentHTML('afterEnd', `
+      <div id="injectedButtons">
+        <button onclick="copyCSV()">Copy CSV</button>
+        <button onclick="openSite()">Open</button>
+      </div>
     `);
   };
 
@@ -101,10 +122,10 @@ GM_addStyle(`
     // Only run on Google Maps
     if (!document.URL.includes('google.com/maps')) return;
 
-    injectCopyCSVButton();
+    injectButtons();
 
     // Bastards remove my button sometimes
-    document.leave('#copyCSV', injectCopyCSVButton)
+    document.leave('#injectedButtons', injectButtons)
   });
 
 })();
