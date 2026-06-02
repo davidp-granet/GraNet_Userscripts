@@ -1,14 +1,10 @@
 // ==UserScript==
-// @name        Google Maps Copy CSV Button
+// @name        Google Maps Copy CSV/TSV Buttons
 // @namespace   Violentmonkey Scripts
 // @icon        https://www.google.com/images/branding/product/ico/web_maps_icon_32dp.ico
-// @version     1.0.0
-// @description Adds a Copy CSV button to Google Maps business/place listings.
+// @version     1.1.0
+// @description Adds Copy CSV and Copy TSV buttons to Google Maps business/place listings.
 // @author      Dave P
-//
-// Google Maps is a single-page app, so normal page loads do not always happen
-// when moving between listings. The script uses a MutationObserver to re-check
-// the page as Google Maps changes the DOM.
 //
 // @match       https://www.google.com/maps*
 // @match       https://www.google.com/*/maps*
@@ -21,14 +17,16 @@
 (function () {
   'use strict';
 
-  const BUTTON_ID = 'gm-copy-csv-button';
+  const BUTTON_CONTAINER_ID = 'gm-copy-row-buttons';
+  const CSV_BUTTON_ID = 'gm-copy-csv-button';
+  const TSV_BUTTON_ID = 'gm-copy-tsv-button';
 
   /*
-   * Column order for the copied CSV row:
+   * Column order:
    *
    * Company Name, Email, Phone, Website, Address, Google Maps URL
    *
-   * Google Maps usually does not expose an email address, so Email is left blank.
+   * Google Maps usually does not expose an email address, so Email is blank.
    */
 
   function clean(value) {
@@ -36,11 +34,16 @@
   }
 
   /*
-   * Escapes one value for proper CSV.
+   * Proper CSV escaping.
    *
-   * Rules:
-   * - If the value contains a comma, quote, newline, or carriage return, wrap it in quotes.
-   * - Quotes inside quoted values are escaped by doubling them.
+   * CSV uses commas as separators, so fields containing commas, quotes,
+   * or line breaks need to be quoted.
+   *
+   * Example:
+   *   Bob's "Pizza", LLC
+   *
+   * Becomes:
+   *   "Bob's ""Pizza"", LLC"
    */
   function escapeCSV(value) {
     const text = clean(value);
@@ -50,6 +53,22 @@
     }
 
     return text;
+  }
+
+  /*
+   * Spreadsheet-friendly TSV escaping.
+   *
+   * TSV is better for direct paste into Excel/Google Sheets because tabs
+   * naturally split columns from clipboard text.
+   *
+   * Tabs and line breaks inside values are replaced with spaces so they do
+   * not break the pasted row.
+   */
+  function escapeTSV(value) {
+    return clean(value)
+      .replaceAll('\t', ' ')
+      .replaceAll('\r', ' ')
+      .replaceAll('\n', ' ');
   }
 
   function toCSVRow(record) {
@@ -63,9 +82,20 @@
     ].map(escapeCSV).join(',') + '\n';
   }
 
+  function toTSVRow(record) {
+    return [
+      record.companyName,
+      record.email,
+      record.phone,
+      record.website,
+      record.address,
+      record.googleMapsUrl
+    ].map(escapeTSV).join('\t') + '\n';
+  }
+
   /*
    * Google Maps place/business panels usually live inside [role="main"].
-   * Keeping reads scoped to the main panel reduces accidental matches elsewhere.
+   * Keeping reads scoped to this panel reduces accidental matches elsewhere.
    */
   function getPlacePanel() {
     return document.querySelector('[role="main"]');
@@ -127,7 +157,7 @@
     };
   }
 
-  async function copyPlaceCSV(button) {
+  async function copyRow(button, format) {
     const originalText = button.textContent;
 
     try {
@@ -135,13 +165,15 @@
       button.textContent = 'Copying...';
 
       const record = await getPlaceRecord();
-      const csv = toCSVRow(record);
+      const row = format === 'csv'
+        ? toCSVRow(record)
+        : toTSVRow(record);
 
-      GM_setClipboard(csv, 'text');
+      GM_setClipboard(row, 'text');
 
       button.textContent = 'Copied';
     } catch (error) {
-      console.error('[Google Maps Copy CSV Button]', error);
+      console.error('[Google Maps Copy Buttons]', error);
       button.textContent = 'Failed';
     } finally {
       setTimeout(() => {
@@ -151,15 +183,25 @@
     }
   }
 
-  function createCopyButton() {
+  function createButton(id, text, format) {
     const button = document.createElement('button');
 
-    button.id = BUTTON_ID;
+    button.id = id;
     button.type = 'button';
-    button.textContent = 'Copy CSV';
-    button.addEventListener('click', () => copyPlaceCSV(button));
+    button.textContent = text;
+    button.addEventListener('click', () => copyRow(button, format));
 
     return button;
+  }
+
+  function createButtonContainer() {
+    const container = document.createElement('div');
+
+    container.id = BUTTON_CONTAINER_ID;
+    container.appendChild(createButton(CSV_BUTTON_ID, 'Copy CSV', 'csv'));
+    container.appendChild(createButton(TSV_BUTTON_ID, 'Copy TSV', 'tsv'));
+
+    return container;
   }
 
   function isGoogleMapsPage() {
@@ -170,7 +212,7 @@
    * Safe to call repeatedly.
    * This matters because MutationObserver can fire constantly on Google Maps.
    */
-  function injectButton() {
+  function injectButtons() {
     if (!isGoogleMapsPage()) return;
 
     const panel = getPlacePanel();
@@ -179,14 +221,14 @@
     const heading = getHeading(panel);
     if (!heading) return;
 
-    if (panel.querySelector(`#${BUTTON_ID}`)) return;
+    if (panel.querySelector(`#${BUTTON_CONTAINER_ID}`)) return;
 
-    heading.insertAdjacentElement('afterend', createCopyButton());
+    heading.insertAdjacentElement('afterend', createButtonContainer());
   }
 
   function observeGoogleMaps() {
     const observer = new MutationObserver(() => {
-      injectButton();
+      injectButtons();
     });
 
     observer.observe(document.documentElement, {
@@ -194,20 +236,29 @@
       subtree: true
     });
 
-    injectButton();
+    injectButtons();
   }
 
   GM_addStyle(`
-    #${BUTTON_ID} {
+    #${BUTTON_CONTAINER_ID} {
+      all: revert;
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+      align-items: center;
+    }
+
+    #${CSV_BUTTON_ID},
+    #${TSV_BUTTON_ID} {
       all: revert;
       display: inline-block;
       font-size: 14px;
       cursor: pointer;
-      margin-top: 8px;
       padding: 6px 10px;
     }
 
-    #${BUTTON_ID}:disabled {
+    #${CSV_BUTTON_ID}:disabled,
+    #${TSV_BUTTON_ID}:disabled {
       cursor: wait;
       opacity: 0.7;
     }
