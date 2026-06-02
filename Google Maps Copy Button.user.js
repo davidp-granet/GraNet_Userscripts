@@ -13,7 +13,7 @@
 // @author      Dave P
 // @description Puts a 'Copy CSV' button into google maps
 //
-// @require      https://raw.githubusercontent.com/uzairfarooq/arrive/master/minified/arrive.min.js
+// @require     https://raw.githubusercontent.com/uzairfarooq/arrive/master/minified/arrive.min.js
 // ==/UserScript==
 
 GM_addStyle(`
@@ -32,9 +32,10 @@ GM_addStyle(`
 
   getCompanyName = _ => formatResult(document.querySelector(companyNameSelector).textContent);
   getAddress = _ => formatResult(document.querySelector('[data-item-id="address"]')?.getAttribute('aria-label')?.replace(/^Address:/, ''));
-  getWebsite = _ => formatResult(document.querySelector('a[data-tooltip="Open website"]')?.href);
+  getWebsite = _ => formatResult(document.querySelector('a[data-tooltip="Open website"]')?.href?.split('?')?.[0]);
   getEmailAddress = _ => ''; // Google maps doesn't have the email
   getPhoneNumber = _ => formatResult(document.querySelector('[data-item-id^="phone"]')?.getAttribute('aria-label')?.replace(/^Phone:/, ''));
+  getState = _ => getAddress().match(/, (?<state>[A-Z]{2}) \d{5}/)?.groups?.state ?? 'IDK';
   getGoogleMapsURL = async function () {
     // Old way
     //document.URL.split('?')[0];
@@ -42,7 +43,7 @@ GM_addStyle(`
     // Hide the share dialog before it's shown
     document.head.insertAdjacentHTML('beforeEnd', `
       <style id="tempStyles">
-        [jsaction="modal.backgroundClick"], :has(+[jsaction="modal.backgroundClick"]) {
+        [jsaction="modal.backgroundClick"], :has(+[jsaction="modal.backgroundClick"]), #container {
           visibility: hidden;
         }
       </style>
@@ -69,7 +70,8 @@ GM_addStyle(`
       getPhoneNumber() + '\t' +
       getWebsite() + '\t' +
       getAddress() + '\t' +
-      await getGoogleMapsURL()
+      getState()// + '\t' +
+      //await getGoogleMapsURL()
     );
   };
 
