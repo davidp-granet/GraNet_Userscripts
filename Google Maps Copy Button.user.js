@@ -12,7 +12,7 @@
 // @grant       GM_openInTab
 //
 // @author      Dave P
-// @description Puts a 'Copy CSV' button into google maps
+// @description Puts a 'Copy Data' button into google maps
 //
 // @require     https://raw.githubusercontent.com/uzairfarooq/arrive/master/minified/arrive.min.js
 // ==/UserScript==
@@ -30,17 +30,15 @@ GM_addStyle(`
 (function() {
   companyNameSelector = '[aria-label][role="main"] h1';
 
-  formatResult = str => (str ?? '').trim();
+  clean = str => (str ?? '').trim();
 
-  getCompanyName = _ => formatResult(document.querySelector(companyNameSelector).textContent);
-  getAddress = _ => formatResult(document.querySelector('[data-item-id="address"]')?.getAttribute('aria-label')?.replace(/^Address:/, ''));
-  getWebsite = _ => formatResult(document.querySelector('a[data-tooltip="Open website"]')?.href?.split('?')?.[0]);
+  getCompanyName = _ => clean(document.querySelector(companyNameSelector).textContent);
+  getAddress = _ => clean(document.querySelector('[data-item-id="address"]')?.getAttribute('aria-label')?.replace(/^Address:/, ''));
+  getWebsite = _ => clean(document.querySelector('a[data-tooltip="Open website"]')?.href?.split('?')?.[0]);
   getEmailAddress = _ => ''; // Google maps doesn't have the email
-  getPhoneNumber = _ => formatResult(document.querySelector('[data-item-id^="phone"]')?.getAttribute('aria-label')?.replace(/^Phone:/, ''));
+  getPhoneNumber = _ => clean(document.querySelector('[data-item-id^="phone"]')?.getAttribute('aria-label')?.replace(/^Phone:/, ''));
   getState = _ => getAddress().match(/, (?<state>[A-Z]{2}) \d{5}/)?.groups?.state ?? 'IDK';
   getGoogleMapsURL = async function () {
-    // Old way
-    //document.URL.split('?')[0];
 
     // Hide the share dialog before it's shown
     document.head.insertAdjacentHTML('beforeEnd', `
@@ -59,9 +57,9 @@ GM_addStyle(`
 
     const urlTextbox = await document.arrive('input[readonly][type="text"]', {existing: true, timeout: 500});
 
-    if (urlTextbox) {
+    if (urlTextbox) { // Works for me
       shortURL = urlTextbox.value;
-    } else {
+    } else { // Doesn't work for James
       const allSpans = document.querySelectorAll('span');
       for (const elem of allSpans) {
         let possibleURL = elem.textContent.trim();
@@ -79,7 +77,7 @@ GM_addStyle(`
     return shortURL;
   };
 
-  generateCSV = async function () {
+  generateRow = async function () {
     return (
       getCompanyName() + '\t' +
       getEmailAddress() + '\t' +
@@ -103,8 +101,8 @@ GM_addStyle(`
     });
   };
 
-  copyCSV = async function() {
-    GM_setClipboard(await generateCSV(), 'text', () => {});
+  copyRow = async function() {
+    GM_setClipboard(await generateRow(), 'text', () => {});
   };
 
   openSite = async function() {
@@ -114,7 +112,7 @@ GM_addStyle(`
   injectButtons = _ => {
     document.querySelector(companyNameSelector + ':not(:has(+#injectedButtons))')?.insertAdjacentHTML('afterEnd', `
       <div id="injectedButtons">
-        <button onclick="copyCSV()">Copy CSV</button>
+        <button onclick="copyRow()">Copy Data</button>
         <button onclick="openSite()">Open</button>
       </div>
     `);
@@ -126,7 +124,7 @@ GM_addStyle(`
 
     injectButtons();
 
-    // Bastards remove my button sometimes
+    // Bastards remove my buttons sometimes, reinsert with this
     document.leave('#injectedButtons', injectButtons)
   });
 
