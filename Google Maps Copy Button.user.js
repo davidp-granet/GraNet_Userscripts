@@ -62,12 +62,14 @@ GM_addStyle(`
     if (urlTextbox) {
       shortURL = urlTextbox.value;
     } else {
-      document.querySelectorAll('span').forEach(elem => {
+      const allSpans = document.querySelectorAll('span');
+      for (const elem of allSpans) {
         let possibleURL = elem.textContent.trim();
         if (possibleURL.startsWith('https://maps.app.goo.gl/')) {
           shortURL = possibleURL;
+          break;
         }
-      });
+      }
     }
 
     // Close share dialog and remove css to hide it
